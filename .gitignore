@@ -20,6 +20,9 @@
 # production
 /build
 
+# WhatsApp session (Baileys auth)
+/data/
+
 # misc
 .DS_Store
 *.pem

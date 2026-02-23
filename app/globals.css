@@ -1,8 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f8faf9;
+  --foreground: #1d1d1f;
+  --sidebar-bg: linear-gradient(180deg, #e8f5f0 0%, #d4ede2 100%);
+  --sidebar-border: #d1e7dd;
+  --btn-primary: #10b981;
+  --btn-primary-hover: #059669;
+  --btn-outline-border: #34d399;
+  --btn-outline-text: #047857;
+  --muted: #6b7280;
+  --card-bg: #ffffff;
+  --card-shadow: 0 1px 3px rgba(0,0,0,0.06);
 }
 
 @theme inline {
@@ -12,15 +21,9 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-feature-settings: "rlig" 1, "calt" 1;
 }
