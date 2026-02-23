@@ -17,6 +17,13 @@ interface TelegramBot {
   created_at: string;
 }
 
+interface WebsiteWidget {
+  id: string;
+  widget_key: string;
+  name: string | null;
+  created_at: string;
+}
+
 function WhatsAppIcon() {
   return (
     <div className="relative w-10 h-10 shrink-0">
@@ -45,6 +52,16 @@ function TelegramIcon() {
   );
 }
 
+function WebsiteChatIcon() {
+  return (
+    <div className="w-10 h-10 rounded-full bg-[#dbeafe] flex items-center justify-center shrink-0">
+      <svg className="w-5 h-5 text-[#2563eb]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+      </svg>
+    </div>
+  );
+}
+
 export default function ChannelsPage() {
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
@@ -62,6 +79,14 @@ export default function ChannelsPage() {
   const [reregisteringId, setReregisteringId] = useState<string | null>(null);
   const [reregisterMsg, setReregisterMsg] = useState<{ id: string; ok: boolean; text: string } | null>(null);
   const [webhookUrlInput, setWebhookUrlInput] = useState<{ botId: string; value: string } | null>(null);
+
+  const [websiteWidgets, setWebsiteWidgets] = useState<WebsiteWidget[]>([]);
+  const [websiteModalOpen, setWebsiteModalOpen] = useState(false);
+  const [websiteLoading, setWebsiteLoading] = useState(false);
+  const [websiteSiteName, setWebsiteSiteName] = useState("");
+  const [websiteCreated, setWebsiteCreated] = useState<WebsiteWidget | null>(null);
+  const [websiteScriptCopied, setWebsiteScriptCopied] = useState(false);
+  const [websiteCopyTargetId, setWebsiteCopyTargetId] = useState<string | null>(null);
 
   const fetchSession = useCallback(async () => {
     try {
@@ -84,6 +109,16 @@ export default function ChannelsPage() {
     }
   }, []);
 
+  const fetchWebsiteWidgets = useCallback(async () => {
+    try {
+      const res = await fetch("/api/website-chat/widgets");
+      const data = await res.json();
+      setWebsiteWidgets(data.widgets ?? []);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   useEffect(() => {
     fetchSession();
     const interval = setInterval(fetchSession, 3000);
@@ -93,6 +128,51 @@ export default function ChannelsPage() {
   useEffect(() => {
     fetchTgBots();
   }, [fetchTgBots]);
+
+  useEffect(() => {
+    fetchWebsiteWidgets();
+  }, [fetchWebsiteWidgets]);
+
+  async function addWebsiteWidget(e?: React.FormEvent) {
+    e?.preventDefault();
+    const name = websiteSiteName.trim() || null;
+    setWebsiteLoading(true);
+    setWebsiteCreated(null);
+    try {
+      const res = await fetch("/api/website-chat/widgets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json();
+      if (data.widget) {
+        setWebsiteCreated(data.widget);
+        fetchWebsiteWidgets();
+      }
+    } finally {
+      setWebsiteLoading(false);
+    }
+  }
+
+  function websiteScriptSnippet(widgetKey: string) {
+    if (typeof window === "undefined") return "";
+    const origin = window.location.origin;
+    return `<script src="${origin}/api/widget/script?key=${widgetKey}" async></script>`;
+  }
+
+  function copyWebsiteScript(widget?: WebsiteWidget | null) {
+    const w = widget ?? websiteCreated;
+    if (!w) return;
+    const s = websiteScriptSnippet(w.widget_key);
+    navigator.clipboard.writeText(s).then(() => {
+      setWebsiteScriptCopied(true);
+      setWebsiteCopyTargetId(w.id);
+      setTimeout(() => {
+        setWebsiteScriptCopied(false);
+        setWebsiteCopyTargetId(null);
+      }, 2000);
+    });
+  }
 
   async function reregisterWebhook(botId: string, manualBaseUrl?: string) {
     setReregisteringId(botId);
@@ -189,6 +269,12 @@ export default function ChannelsPage() {
       type: "telegram" as const,
       name: `@${b.bot_username}`,
     })),
+    ...websiteWidgets.map((w) => ({
+      id: w.id,
+      type: "website" as const,
+      name: w.name?.trim() || "Чат с сайта",
+      widget_key: w.widget_key,
+    })),
   ];
 
   const filtered = search
@@ -243,7 +329,9 @@ export default function ChannelsPage() {
                     <tr key={ch.id} className="border-b border-zinc-100 hover:bg-zinc-50/80 transition-colors">
                       <td className="py-3 pr-4">
                         <div className="flex items-center gap-3">
-                          {ch.type === "whatsapp" ? <WhatsAppIcon /> : <TelegramIcon />}
+                          {ch.type === "whatsapp" && <WhatsAppIcon />}
+                          {ch.type === "telegram" && <TelegramIcon />}
+                          {ch.type === "website" && <WebsiteChatIcon />}
                           <span className="font-medium text-zinc-900">{ch.name}</span>
                         </div>
                       </td>
@@ -254,6 +342,25 @@ export default function ChannelsPage() {
                         </span>
                       </td>
                       <td className="py-3">
+                        {ch.type === "website" && "widget_key" in ch && (
+                          <button
+                            type="button"
+                            onClick={() => copyWebsiteScript(websiteWidgets.find((w) => w.id === ch.id))}
+                            className="rounded-lg px-3 py-1.5 text-sm font-medium border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 transition-colors flex items-center gap-1.5 shrink-0"
+                            title="Скопировать код для вставки на сайт"
+                          >
+                            {websiteCopyTargetId === ch.id && websiteScriptCopied ? (
+                              "Скопировано"
+                            ) : (
+                              <>
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                </svg>
+                                Скопировать скрипт
+                              </>
+                            )}
+                          </button>
+                        )}
                         {ch.type === "telegram" && (
                           <div className="flex flex-col gap-2 min-w-[200px]">
                             <div className="flex items-center gap-2">
@@ -384,6 +491,36 @@ export default function ChannelsPage() {
               >
                 Добавить
               </button>
+            </div>
+
+            {/* Чат с сайтом */}
+            <div className="flex items-center gap-4 px-4 py-4 bg-white hover:bg-zinc-50/60 transition-colors">
+              <div className="w-10 h-10 rounded-full bg-[#dbeafe] flex items-center justify-center shrink-0">
+                <svg className="w-5 h-5 text-[#2563eb]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                </svg>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-zinc-900">Чат с сайта</p>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Встройте виджет на сайт — обращения появятся в разделе «Чаты»
+                </p>
+              </div>
+              <span className="shrink-0 inline-flex items-center gap-2">
+                {websiteWidgets.length > 0 && (
+                  <span className="inline-flex items-center gap-1.5 text-sm text-emerald-600 font-medium">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                    Подключён
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => { setWebsiteModalOpen(true); setWebsiteCreated(null); setWebsiteSiteName(""); setWebsiteScriptCopied(false); }}
+                  className="rounded-lg border border-zinc-200 bg-white px-4 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 transition-colors font-medium"
+                >
+                  Добавить
+                </button>
+              </span>
             </div>
 
             {/* ЦИАН */}
@@ -611,6 +748,99 @@ export default function ChannelsPage() {
                       </svg>
                     )}
                     {tgLoading ? "Проверка…" : "Подключить"}
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Модалка «Чат с сайта» — установка скрипта */}
+      {websiteModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={() => !websiteLoading && setWebsiteModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="web-modal-title"
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-zinc-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-full bg-[#dbeafe] flex items-center justify-center">
+                  <svg className="w-4 h-4 text-[#2563eb]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                  </svg>
+                </div>
+                <h2 id="web-modal-title" className="text-sm font-semibold text-zinc-900">
+                  Установка чата на сайт
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => !websiteLoading && setWebsiteModalOpen(false)}
+                className="p-1.5 text-zinc-400 hover:text-zinc-600 rounded-lg hover:bg-zinc-100 transition-colors"
+                aria-label="Закрыть"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <div className="px-5 py-6">
+              {websiteCreated ? (
+                <>
+                  <p className="text-sm text-zinc-600 mb-3">
+                    Для того, чтобы принимать обращения клиентов с сайта, установите следующий код на каждую страницу перед закрывающим тегом <code className="text-zinc-800 bg-zinc-100 px-1 rounded">&lt;/head&gt;</code>:
+                  </p>
+                  <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 font-mono text-xs text-zinc-800 break-all mb-4">
+                    {websiteScriptSnippet(websiteCreated.widget_key)}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => copyWebsiteScript()}
+                      className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50 transition-colors font-medium"
+                    >
+                      {websiteScriptCopied ? "Скопировано" : "Скопировать в буфер"}
+                    </button>
+                  </div>
+                  <p className="mt-4 text-xs text-zinc-500">
+                    Скрипт сохранён — виджет «{websiteCreated.name || "Чат с сайта"}» добавлен в подключённые каналы. При необходимости скопировать код снова можно в таблице выше.
+                  </p>
+                </>
+              ) : (
+                <form onSubmit={addWebsiteWidget} className="flex flex-col gap-4">
+                  <p className="text-sm text-zinc-600">
+                    На какой сайт добавляем чат? Укажите название — оно отобразится в списке подключённых каналов.
+                  </p>
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-700 mb-1.5">Название сайта</label>
+                    <input
+                      type="text"
+                      value={websiteSiteName}
+                      onChange={(e) => setWebsiteSiteName(e.target.value)}
+                      placeholder="Например: main-site.ru или Лендинг"
+                      className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#2563eb]/30 focus:border-[#2563eb]"
+                      disabled={websiteLoading}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={websiteLoading}
+                    className="rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-50 text-white px-6 py-2.5 text-sm font-medium transition-colors flex items-center justify-center gap-2"
+                  >
+                    {websiteLoading && (
+                      <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                      </svg>
+                    )}
+                    {websiteLoading ? "Создание…" : "Создать виджет"}
                   </button>
                 </form>
               )}

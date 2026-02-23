@@ -42,6 +42,12 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      return NextResponse.json(
+        { error: "На сервере не заданы переменные Supabase. Добавьте NEXT_PUBLIC_SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY в настройках Railway (Variables)." },
+        { status: 503 }
+      );
+    }
     const body = await req.json();
     const token = String(body.bot_token ?? "").trim();
     if (!token) {
