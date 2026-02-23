@@ -55,13 +55,15 @@ export async function POST(req: Request) {
     await sendToChat(botToken, Number(chat_id), text.trim());
 
     // Сохраняем исходящее — нефатально (не блокирует ответ, требует миграции 010)
-    db.from("client_messages").insert({
-      telegram_chat_id: Number(chat_id),
-      telegram_user_id: 0,
-      text: text.trim(),
-      direction: "out",
-      bot_id: botId,
-    }).then(() => {}).catch(() => {});
+    void Promise.resolve(
+      db.from("client_messages").insert({
+        telegram_chat_id: Number(chat_id),
+        telegram_user_id: 0,
+        text: text.trim(),
+        direction: "out",
+        bot_id: botId,
+      })
+    ).catch(() => {});
 
     return NextResponse.json({ ok: true });
   } catch (e) {

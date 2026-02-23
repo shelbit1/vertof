@@ -6,7 +6,8 @@ const CRON_SECRET = process.env.CRON_SECRET;
 export async function GET(req: Request) {
   if (CRON_SECRET) {
     const authHeader = req.headers.get("authorization");
-    const token = authHeader?.replace(/^Bearer\s+/i, "") ?? req.nextUrl?.searchParams?.get("secret");
+    const urlSecret = new URL(req.url).searchParams.get("secret");
+    const token = authHeader?.replace(/^Bearer\s+/i, "") ?? urlSecret;
     if (token !== CRON_SECRET) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

@@ -17,12 +17,14 @@ export async function POST(req: Request) {
     }
 
     // Сохраняем как исходящее — нефатально (требует миграции 010)
-    db.from("whatsapp_messages").insert({
-      from_jid: jid,
-      from_name: null,
-      text: text.trim(),
-      direction: "out",
-    }).then(() => {}).catch(() => {});
+    void Promise.resolve(
+      db.from("whatsapp_messages").insert({
+        from_jid: jid,
+        from_name: null,
+        text: text.trim(),
+        direction: "out",
+      })
+    ).catch(() => {});
 
     return NextResponse.json({ ok: true });
   } catch (e) {
